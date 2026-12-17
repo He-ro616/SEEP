@@ -103,6 +103,15 @@ Existing `profiles.role = 'admin'` accounts are promoted to
 `platform_role = 'super_admin'`. Super Admin promotion must remain outside
 self-service organization-admin workflows.
 
+### GitHub Actions deployment
+
+The workflow at `.github/workflows/deploy-supabase-function.yml` deploys
+`create-organization-user` on pushes to `main` that change the function or
+workflow, and supports manual runs from the Actions tab. Add repository Actions
+secrets named `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF` before running
+it. The function verifies the caller's bearer token itself; the deployment
+workflow uses `--no-verify-jwt` to allow that verification path.
+
 ## 📁 Repository Cleanup
 
 The following temporary files were used during the security migration and have been consolidated into `supabase_schema.sql` and this `README.md`:
