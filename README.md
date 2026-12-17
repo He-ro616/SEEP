@@ -62,11 +62,46 @@ A secure, modern, and robust examination platform built with React, TypeScript, 
 
 To set up the database, follow these steps in your **Supabase SQL Editor**:
 
-1. Run the entire content of `supabase_schema.sql` to create the tables, triggers, and the secure grading function.
-2. Ensure you have an administrator. You can promote any user to admin by running:
+1. Run `supabase_schema.sql` to create the base tables, triggers, and grading function. It may be rerun before multi-tenant setup without replacing existing tables or data.
+2. Run `supabase/migrations/20261217000000_multi_tenant.sql`. Do not rerun the base schema afterward; it intentionally stops once the organization schema exists so tenant RLS cannot be replaced with legacy policies.
+3. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
    ```sql
-   UPDATE profiles SET role = 'admin' WHERE email = 'your-email@example.com';
+   UPDATE public.profiles
+   SET role = 'admin', platform_role = 'super_admin'
+   WHERE id = (
+     SELECT id FROM auth.users
+     WHERE email = 'your-email@example.com'
+     LIMIT 1
+   );
    ```
+
+## 🏢 Multi-Organization Migration
+
+The migration is additive: it preserves legacy users/exams, creates a `LEGACY`
+organization, converts existing admins to Super Admins, and adds memberships,
+exam scheduling columns, RPC functions, and tenant-aware RLS policies.
+
+If pg_cron is unavailable in the Supabase project, enable it and schedule:
+
+```sql
+create extension if not exists pg_cron;
+select cron.schedule(
+  'seep-exam-status-sync',
+  '* * * * *',
+  'select public.sync_exam_statuses(); select public.finalize_expired_attempts();'
+);
+```
+
+Without pg_cron, run `select public.sync_exam_statuses();` and
+`select public.finalize_expired_attempts();` periodically from a trusted server.
+
+For organization logos, public image URLs are supported directly. A Supabase
+Storage bucket may also be used; store its public URL in
+`organizations.logo_url`.
+
+Existing `profiles.role = 'admin'` accounts are promoted to
+`platform_role = 'super_admin'`. Super Admin promotion must remain outside
+self-service organization-admin workflows.
 
 ## 📁 Repository Cleanup
 

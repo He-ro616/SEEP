@@ -148,28 +148,9 @@ export default function ExamInterface() {
   const startExam = async () => {
     try {
       await document.documentElement.requestFullscreen();
-
-      let { data: attempt } = await supabase
-        .from('exam_attempts')
-        .select('*')
-        .eq('exam_id', examId)
-        .eq('user_id', user?.id)
-        .eq('status', 'in_progress')
-        .maybeSingle();
-
-      if (!attempt) {
-        const { data: newAttempt, error: createError } = await supabase
-          .from('exam_attempts')
-          .insert({ exam_id: examId, user_id: user?.id, status: 'in_progress' })
-          .select()
-          .single();
-        if (createError) throw createError;
-        attempt = newAttempt;
-      }
-
-      const startTime = new Date(attempt.started_at).getTime();
-      const elapsedSeconds = Math.floor((new Date().getTime() - startTime) / 1000);
-      const remaining = (exam?.duration || 0) * 60 - elapsedSeconds;
+      const { data, error } = await supabase.rpc("start_exam", { p_exam_id: examId });
+      if (error) throw error;
+      const remaining = Math.max(0, Math.floor((new Date(data.deadline_at).getTime() - Date.now()) / 1000));
 
       if (remaining <= 0) {
         toast.error("Time has already expired.");

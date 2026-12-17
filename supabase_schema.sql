@@ -1,8 +1,18 @@
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
+-- This base schema is safe to rerun before multi-tenant migration. After that
+-- migration, use only additive migrations so tenant RLS is not replaced.
+DO $$
+BEGIN
+  IF to_regclass('public.organizations') IS NOT NULL THEN
+    RAISE EXCEPTION 'The multi-tenant schema is already installed. Do not rerun supabase_schema.sql; use migrations instead.';
+  END IF;
+END;
+$$;
+
 -- 1. Profiles table (linked to auth.users)
-CREATE TABLE profiles (
+CREATE TABLE IF NOT EXISTS profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
   avatar_url TEXT,
@@ -10,6 +20,27 @@ CREATE TABLE profiles (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'user';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS full_name TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+CREATE OR REPLACE FUNCTION public.prevent_legacy_role_escalation()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NOT NULL AND NEW.role IS DISTINCT FROM OLD.role THEN
+    RAISE EXCEPTION 'Profile roles can only be changed by a trusted administrator';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS profiles_prevent_legacy_role_escalation ON profiles;
+CREATE TRIGGER profiles_prevent_legacy_role_escalation
+BEFORE UPDATE ON profiles
+FOR EACH ROW EXECUTE FUNCTION public.prevent_legacy_role_escalation();
 
 -- Trigger to create profile on signup
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -20,18 +51,19 @@ BEGIN
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'name', NEW.email),
     NEW.raw_user_meta_data->>'avatar_url',
-    COALESCE(NEW.raw_user_meta_data->>'role', 'user')
+    'user'
   );
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- 2. Exams table
-CREATE TABLE exams (
+CREATE TABLE IF NOT EXISTS exams (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   title TEXT NOT NULL,
   description TEXT,
@@ -47,7 +79,7 @@ CREATE TABLE exams (
 );
 
 -- 3. Questions table (Public Info)
-CREATE TABLE questions (
+CREATE TABLE IF NOT EXISTS questions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   exam_id UUID REFERENCES exams(id) ON DELETE CASCADE,
   type TEXT NOT NULL CHECK (type IN ('mcq', 'dsa')),
@@ -59,7 +91,7 @@ CREATE TABLE questions (
 );
 
 -- 4. Question Answers table (Private Info - Admin Only)
-CREATE TABLE question_answers (
+CREATE TABLE IF NOT EXISTS question_answers (
   question_id UUID PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,
   correct_answer INTEGER, -- Index of correct option for MCQ
   test_cases JSONB, -- Array of {input, output, is_hidden} for DSA
@@ -68,7 +100,7 @@ CREATE TABLE question_answers (
 );
 
 -- 5. Exam Attempts table
-CREATE TABLE exam_attempts (
+CREATE TABLE IF NOT EXISTS exam_attempts (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   exam_id UUID REFERENCES exams(id) ON DELETE CASCADE,
   user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
@@ -79,7 +111,7 @@ CREATE TABLE exam_attempts (
 );
 
 -- 6. User Results table
-CREATE TABLE user_results (
+CREATE TABLE IF NOT EXISTS user_results (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   attempt_id UUID REFERENCES exam_attempts(id) ON DELETE CASCADE,
   exam_id UUID REFERENCES exams(id) ON DELETE CASCADE,
@@ -102,6 +134,24 @@ ALTER TABLE exam_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_results ENABLE ROW LEVEL SECURITY;
 
 -- 7. Policies
+
+-- Recreate only the legacy pre-migration policies. The guard above prevents
+-- this base script from removing tenant policies after migration.
+DO $$
+DECLARE
+  policy_record RECORD;
+BEGIN
+  FOR policy_record IN
+    SELECT schemaname, tablename, policyname
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN ('profiles', 'exams', 'questions', 'question_answers', 'exam_attempts', 'user_results')
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I.%I',
+      policy_record.policyname, policy_record.schemaname, policy_record.tablename);
+  END LOOP;
+END;
+$$;
 
 -- Profiles: Users can read all profiles (to see names), but only update their own
 CREATE POLICY "Public profiles are viewable by everyone" ON profiles
@@ -202,6 +252,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+DROP TRIGGER IF EXISTS on_question_change ON questions;
 CREATE TRIGGER on_question_change
   AFTER INSERT OR UPDATE OR DELETE ON questions
   FOR EACH ROW EXECUTE FUNCTION update_exam_totals();

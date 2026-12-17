@@ -14,6 +14,8 @@ import CreateExam from "./pages/CreateExam";
 import EditExam from "./pages/EditExam";
 import NotFound from "./pages/NotFound";
 import ExamAnalytics from "./pages/ExamAnalytics";
+import Organizations from "./pages/Organizations";
+import OrganizationUsers from "./pages/OrganizationUsers";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +47,8 @@ const App = () => {
               <Route path="/login" element={<Login />} />
               <Route path="/dashboard" element={<UserDashboard />} />
               <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/organizations" element={<Organizations />} />
+              <Route path="/admin/organization-users" element={<OrganizationUsers />} />
               <Route path="/exam/:examId" element={<ExamInterface />} />
               <Route path="/results" element={<Results />} />
               <Route path="/admin/create-exam" element={<CreateExam />} />

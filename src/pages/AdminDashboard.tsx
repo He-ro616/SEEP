@@ -1,5 +1,5 @@
 import { Navbar } from "@/components/Navbar";
-import { useAuth } from "@/contexts/AuthContext";
+import { isAdminRole, useAuth } from "@/contexts/AuthContext";
 import { Navigate, Link, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export default function AdminDashboard() {
   const [newUser, setNewUser] = useState({ email: '', password: '', fullName: '', role: 'user' as 'user' | 'admin' });
 
   useEffect(() => {
-    if (isAuthenticated && user?.role === "admin") {
+    if (isAuthenticated && isAdminRole(user?.role)) {
       fetchData();
     }
   }, [isAuthenticated, user]);
@@ -123,7 +123,10 @@ export default function AdminDashboard() {
   const updateUserRole = async (userId: string, newRole: 'user' | 'admin') => {
     setIsActionLoading(userId);
     try {
-      const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
+      const { error } = await supabase.from('profiles').update({
+        role: newRole,
+        platform_role: newRole === 'admin' ? 'organization_admin' : 'student'
+      }).eq('id', userId);
       if (error) throw error;
       setUsers(users.map(u => u.id === userId ? { ...u, role: newRole } : u));
       toast.success(`User role updated to ${newRole}`);
@@ -154,7 +157,7 @@ export default function AdminDashboard() {
     }
   };
 
-  if (!isAuthenticated || user?.role !== "admin") return <Navigate to="/login" />;
+  if (!isAuthenticated || !isAdminRole(user?.role)) return <Navigate to="/login" />;
 
   const filteredExams = exams.filter(e => e.title.toLowerCase().includes(searchTerm.toLowerCase()));
   const filteredResults = results.filter(r => 
@@ -176,6 +179,8 @@ export default function AdminDashboard() {
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={fetchData} className="gap-2"><RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Refresh</Button>
+            <Link to="/admin/organizations"><Button variant="outline" className="gap-2"><Shield className="h-4 w-4" /> Organizations</Button></Link>
+            <Link to="/admin/organization-users"><Button variant="outline" className="gap-2"><Users className="h-4 w-4" /> Organization Users</Button></Link>
             <Link to="/admin/create-exam"><Button className="gap-2 gradient-accent text-accent-foreground border-0"><Plus className="h-4 w-4" /> Create Exam</Button></Link>
           </div>
         </motion.div>

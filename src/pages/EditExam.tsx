@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, Navigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { isAdminRole, useAuth } from "@/contexts/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,13 +49,19 @@ export default function EditExam() {
   const [difficulty, setDifficulty] = useState<"Easy" | "Medium" | "Hard">("Easy");
   const [duration, setDuration] = useState("30");
   const [maxAttempts, setMaxAttempts] = useState("1");
+  const [organizationId, setOrganizationId] = useState("");
+  const [publishAt, setPublishAt] = useState("");
+  const [startAt, setStartAt] = useState("");
+  const [closeAt, setCloseAt] = useState("");
+  const [negativeMarking, setNegativeMarking] = useState("0");
+  const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
 
   // Questions
   const [mcqQuestions, setMcqQuestions] = useState<MCQQuestion[]>([]);
   const [dsaQuestions, setDsaQuestions] = useState<DSAQuestion[]>([]);
 
   useEffect(() => {
-    if (isAuthenticated && user?.role === "admin" && examId) {
+    if (isAuthenticated && isAdminRole(user?.role) && examId) {
       fetchExamData();
     }
   }, [isAuthenticated, user, examId]);
@@ -72,6 +78,13 @@ export default function EditExam() {
       setDifficulty(exam.difficulty);
       setDuration(exam.duration.toString());
       setMaxAttempts((exam.max_attempts || 1).toString());
+      setOrganizationId(exam.organization_id || "");
+      setPublishAt(exam.publish_at ? new Date(exam.publish_at).toISOString().slice(0, 16) : "");
+      setStartAt(exam.start_at ? new Date(exam.start_at).toISOString().slice(0, 16) : "");
+      setCloseAt(exam.close_at ? new Date(exam.close_at).toISOString().slice(0, 16) : "");
+      setNegativeMarking(String(exam.negative_marking || 0));
+      const { data: organizationData } = await supabase.from("organizations").select("id,name").eq("status", "active").order("name");
+      setOrganizations(organizationData || []);
 
       // Fetch questions
       const { data: questions, error: qError } = await supabase.from('questions').select('*').eq('exam_id', examId);
@@ -132,7 +145,13 @@ export default function EditExam() {
         max_attempts: parseInt(maxAttempts),
         total_questions: category === "MCQ" ? mcqQuestions.length : dsaQuestions.length,
         total_points: category === "MCQ" ? mcqQuestions.reduce((s, q) => s + q.points, 0) : dsaQuestions.reduce((s, q) => s + q.points, 0),
-        difficulty, status
+        difficulty, status,
+        organization_id: organizationId,
+        publish_at: publishAt ? new Date(publishAt).toISOString() : null,
+        start_at: startAt ? new Date(startAt).toISOString() : null,
+        close_at: closeAt ? new Date(closeAt).toISOString() : null,
+        negative_marking: parseFloat(negativeMarking || "0"),
+        exam_status: status === "draft" ? "draft" : (startAt && new Date(startAt).getTime() > Date.now() ? "scheduled" : "live")
       }).eq('id', examId);
 
       if (examError) throw examError;
@@ -256,7 +275,7 @@ export default function EditExam() {
     }
   };
 
-  if (!isAuthenticated || user?.role !== "admin") return <Navigate to="/login" />;
+  if (!isAuthenticated || !isAdminRole(user?.role)) return <Navigate to="/login" />;
   if (isLoading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin" /></div>;
 
   return (
@@ -278,6 +297,15 @@ export default function EditExam() {
             <CardContent className="space-y-4">
               <div className="space-y-2"><Label>Title</Label><Input value={title} onChange={e => setTitle(e.target.value)} /></div>
               <div className="space-y-2"><Label>Description</Label><Textarea value={description} rows={3} onChange={e => setDescription(e.target.value)} /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2"><Label>Organization</Label><Select value={organizationId} onValueChange={setOrganizationId}><SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger><SelectContent>{organizations.map(org => <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>)}</SelectContent></Select></div>
+                <div className="space-y-2"><Label>Negative Marking</Label><Input type="number" min="0" step="0.25" value={negativeMarking} onChange={e => setNegativeMarking(e.target.value)} /></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-2"><Label>Publish Date &amp; Time</Label><Input type="datetime-local" value={publishAt} onChange={e => setPublishAt(e.target.value)} /></div>
+                <div className="space-y-2"><Label>Start Date &amp; Time</Label><Input type="datetime-local" value={startAt} onChange={e => setStartAt(e.target.value)} /></div>
+                <div className="space-y-2"><Label>Closing Date &amp; Time</Label><Input type="datetime-local" value={closeAt} onChange={e => setCloseAt(e.target.value)} /></div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-2"><Label>Difficulty</Label><Select value={difficulty} onValueChange={(v: any) => setDifficulty(v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Easy">Easy</SelectItem><SelectItem value="Medium">Medium</SelectItem><SelectItem value="Hard">Hard</SelectItem></SelectContent></Select></div>
                 <div className="space-y-2"><Label>Duration (min)</Label><div className="relative"><Clock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input type="number" className="pl-9" value={duration} onChange={e => setDuration(e.target.value)} /></div></div>

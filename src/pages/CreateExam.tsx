@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { isAdminRole, useAuth } from "@/contexts/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,29 @@ export default function CreateExam() {
   const [difficulty, setDifficulty] = useState<"Easy" | "Medium" | "Hard">("Easy");
   const [duration, setDuration] = useState("30");
   const [maxAttempts, setMaxAttempts] = useState("1");
+  const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [publishAt, setPublishAt] = useState("");
+  const [startAt, setStartAt] = useState("");
+  const [closeAt, setCloseAt] = useState("");
+  const [negativeMarking, setNegativeMarking] = useState("0");
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    supabase
+      .from("organizations")
+      .select("id,name")
+      .eq("status", "active")
+      .order("name")
+      .then(({ data }) => {
+        const choices = data || [];
+        setOrganizations(choices);
+        if (choices.length && !organizationId) {
+          setOrganizationId(user?.role === "super_admin" || user?.role === "admin" ? choices[0].id : (user?.organizationId || choices[0].id));
+        }
+      });
+  }, [isAuthenticated, user]);
 
   // Questions
   const [mcqQuestions, setMcqQuestions] = useState<MCQQuestion[]>([
@@ -57,7 +80,7 @@ export default function CreateExam() {
     { id: "1", title: "", description: "", codeTemplate: "function solution() {\n  // Write your code here\n}", testCases: [{ input: "", output: "" }], points: 100 },
   ]);
 
-  if (!isAuthenticated || user?.role !== "admin") return <Navigate to="/login" />;
+  if (!isAuthenticated || !isAdminRole(user?.role)) return <Navigate to="/login" />;
 
   const steps: { key: Step; label: string; num: number }[] = [
     { key: "details", label: "Exam Details", num: 1 },
@@ -67,7 +90,7 @@ export default function CreateExam() {
 
   const currentStepIndex = steps.findIndex((s) => s.key === step);
 
-  const canProceedDetails = title.trim() && description.trim() && duration && maxAttempts;
+  const canProceedDetails = title.trim() && description.trim() && duration && maxAttempts && organizationId;
 
   // MCQ helpers
   const addMCQ = () => {
@@ -157,8 +180,6 @@ export default function CreateExam() {
 
   const totalQuestions = category === "MCQ" ? mcqQuestions.length : dsaQuestions.length;
 
-  const [isSaving, setIsSaving] = useState(false);
-
   const saveExamData = async (status: 'active' | 'draft') => {
     setIsSaving(true);
     try {
@@ -174,7 +195,14 @@ export default function CreateExam() {
           total_questions: totalQuestions,
           total_points: totalPoints,
           difficulty,
-          status
+            status,
+            organization_id: organizationId,
+            created_by: user?.id,
+            publish_at: publishAt ? new Date(publishAt).toISOString() : null,
+            start_at: startAt ? new Date(startAt).toISOString() : null,
+            close_at: closeAt ? new Date(closeAt).toISOString() : null,
+            exam_status: status === "draft" ? "draft" : (startAt && new Date(startAt).getTime() > Date.now() ? "scheduled" : "live"),
+            negative_marking: parseFloat(negativeMarking || "0")
         })
         .select()
         .single();
@@ -328,6 +356,37 @@ export default function CreateExam() {
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                     />
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Organization</Label>
+                      <Select value={organizationId} onValueChange={setOrganizationId}>
+                        <SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger>
+                        <SelectContent>{organizations.map((organization) => (
+                          <SelectItem key={organization.id} value={organization.id}>{organization.name}</SelectItem>
+                        ))}</SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="negative-marking">Negative Marking</Label>
+                      <Input id="negative-marking" type="number" min="0" step="0.25" value={negativeMarking} onChange={(e) => setNegativeMarking(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="publish-at">Publish Date &amp; Time</Label>
+                      <Input id="publish-at" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="start-at">Start Date &amp; Time</Label>
+                      <Input id="start-at" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="close-at">Closing Date &amp; Time</Label>
+                      <Input id="close-at" type="datetime-local" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} />
+                    </div>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-4">

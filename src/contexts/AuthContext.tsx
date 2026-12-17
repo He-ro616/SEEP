@@ -6,8 +6,9 @@ interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: "user" | "admin";
+  role: "super_admin" | "organization_admin" | "teacher" | "student" | "user" | "admin";
   avatar?: string;
+  organizationId?: string;
 }
 
 interface AuthContextType {
@@ -26,6 +27,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const hydrateUser = async (authUser: any) => {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name, avatar_url, role, platform_role, active")
+      .eq("id", authUser.id)
+      .maybeSingle();
+
+    const { data: membership } = await supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", authUser.id)
+      .eq("active", true)
+      .limit(1)
+      .maybeSingle();
+
+    const legacyRole = profile?.role === "admin" ? "super_admin" : "student";
+    const role = profile?.platform_role || legacyRole;
+    setUser({
+      id: authUser.id,
+      name: profile?.full_name || authUser.user_metadata?.name || authUser.email?.split("@")[0] || "User",
+      email: authUser.email || "",
+      role: role as AuthUser["role"],
+      avatar: profile?.avatar_url || authUser.user_metadata?.avatar_url,
+      organizationId: membership?.organization_id,
+    });
+  };
+
   useEffect(() => {
     let mounted = true;
 
@@ -34,13 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data } = await supabase.auth.getSession();
         if (mounted && data?.session?.user) {
           const u = data.session.user;
-          setUser({
-            id: u.id,
-            name: u.user_metadata.name || u.email?.split('@')[0] || 'User',
-            email: u.email || '',
-            role: u.user_metadata.role || 'user',
-            avatar: u.user_metadata.avatar_url,
-          });
+          await hydrateUser(u);
         }
       } catch (err) {
         console.error("Auth init error:", err);
@@ -54,13 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
         if (session?.user) {
-          setUser({
-            id: session.user.id,
-            name: session.user.user_metadata.name || session.user.email?.split('@')[0] || 'User',
-            email: session.user.email || '',
-            role: session.user.user_metadata.role || 'user',
-            avatar: session.user.user_metadata.avatar_url,
-          });
+          void hydrateUser(session.user);
         } else {
           setUser(null);
         }
@@ -175,4 +191,8 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
+}
+
+export function isAdminRole(role?: AuthUser["role"] | null) {
+  return role === "super_admin" || role === "organization_admin" || role === "teacher" || role === "admin";
 }

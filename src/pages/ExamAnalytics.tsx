@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { isAdminRole, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ export default function ExamAnalytics() {
   const [selectedStudent, setSelectedStudent] = useState<StudentResult | null>(null);
 
   useEffect(() => {
-    if (isAuthenticated && user?.role === "admin" && examId) {
+    if (isAuthenticated && isAdminRole(user?.role) && examId) {
       fetchAnalyticsData();
     }
   }, [isAuthenticated, user, examId]);
@@ -134,7 +134,7 @@ export default function ExamAnalytics() {
     return matchesSearch && matchesStatus;
   });
 
-  if (!isAuthenticated || user?.role !== "admin") return <Navigate to="/login" />;
+  if (!isAuthenticated || !isAdminRole(user?.role)) return <Navigate to="/login" />;
   if (isLoading)
     return (
       <div className="flex min-h-screen items-center justify-center">

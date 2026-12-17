@@ -27,7 +27,7 @@ export default function UserDashboard() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (isAuthenticated && user?.role === "user") {
+    if (isAuthenticated && (user?.role === "user" || user?.role === "student")) {
       fetchData();
     }
   }, [isAuthenticated, user]);
@@ -37,8 +37,7 @@ export default function UserDashboard() {
     try {
       const { data: examsData, error: examsError } = await supabase
         .from('exams')
-        .select('*')
-        .eq('status', 'active');
+        .select('*');
 
       if (examsError) throw examsError;
 
@@ -68,9 +67,17 @@ export default function UserDashboard() {
 
       setUserResults(results);
 
-      setExams((examsData || []).map((e: any) => {
+      setExams((examsData || []).filter((e: any) =>
+        !e.publish_at || new Date(e.publish_at).getTime() <= Date.now()
+      ).map((e: any) => {
         const attemptsUsed = results.filter(r => r.examId === e.id).length;
         const attemptsLeft = Math.max(0, (e.max_attempts || 1) - attemptsUsed);
+        const now = Date.now();
+        const live = (!e.start_at || new Date(e.start_at).getTime() <= now)
+          && (!e.close_at || new Date(e.close_at).getTime() > now);
+        const displayStatus = e.close_at && new Date(e.close_at).getTime() <= now
+          ? "Closed"
+          : live ? "Live" : "Upcoming";
         return {
           id: e.id,
           title: e.title,
@@ -84,6 +91,10 @@ export default function UserDashboard() {
           maxAttempts: e.max_attempts || 1,
           attemptsUsed,
           attemptsLeft,
+          displayStatus,
+          publishAt: e.publish_at,
+          startAt: e.start_at,
+          closeAt: e.close_at,
           createdAt: e.created_at
         };
       }));
@@ -120,7 +131,7 @@ export default function UserDashboard() {
     };
   }, [userResults]);
 
-  if (!isAuthenticated || user?.role !== "user") return <Navigate to="/login" />;
+  if (!isAuthenticated || (user?.role !== "user" && user?.role !== "student")) return <Navigate to="/login" />;
 
   const statCards = [
     { label: "Exams Taken", value: stats.examsTaken, icon: BookOpen, color: "text-accent" },
@@ -217,15 +228,22 @@ export default function UserDashboard() {
                             <div>
                               <h3 className="font-semibold">{exam.title}</h3>
                               <p className="text-xs text-muted-foreground">{exam.category} • {exam.duration} mins • {exam.totalQuestions} questions</p>
+                              {exam.displayStatus === "Upcoming" && exam.startAt && (
+                                <p className="mt-1 text-xs text-accent">Starts {new Date(exam.startAt).toLocaleString()}</p>
+                              )}
+                              {exam.displayStatus === "Live" && exam.closeAt && (
+                                <p className="mt-1 text-xs text-destructive">Closes {new Date(exam.closeAt).toLocaleString()}</p>
+                              )}
                               <div className="mt-1 flex items-center gap-2">
                                 <Badge variant="outline" className={`text-[10px] h-4 ${exam.attemptsLeft === 0 ? 'text-destructive border-destructive/30' : 'text-success border-success/30'}`}>
                                   {exam.attemptsLeft} attempts left
                                 </Badge>
+                                <Badge variant="outline" className="text-[10px] h-4">{exam.displayStatus}</Badge>
                               </div>
                             </div>
                           </div>
                           
-                          {exam.attemptsLeft > 0 ? (
+                          {exam.attemptsLeft > 0 && exam.displayStatus === "Live" ? (
                             <Link to={`/exam/${exam.id}`}>
                               <Button size="sm" className="w-full sm:w-auto gap-2 gradient-accent text-accent-foreground border-0">
                                 <Play className="h-4 w-4" /> Start Exam
@@ -233,7 +251,7 @@ export default function UserDashboard() {
                             </Link>
                           ) : (
                             <Button size="sm" variant="ghost" disabled className="w-full sm:w-auto gap-2 bg-muted text-muted-foreground">
-                              <AlertCircle className="h-4 w-4" /> Maxed Out
+                              <AlertCircle className="h-4 w-4" /> {exam.attemptsLeft === 0 ? "Maxed Out" : exam.displayStatus === "Upcoming" ? "Not Started" : "Closed"}
                             </Button>
                           )}
                         </div>
