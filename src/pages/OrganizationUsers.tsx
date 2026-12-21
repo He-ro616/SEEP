@@ -22,6 +22,26 @@ type Member = {
   profiles: { id: string; full_name: string | null; email: string | null; active: boolean } | null;
 };
 
+async function getFunctionErrorMessage(error: { message: string; context?: unknown }) {
+  const context = error.context;
+  if (context instanceof Response) {
+    const body = await context.clone().text();
+    if (body) {
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (typeof parsed === "object" && parsed !== null) {
+          if ("error" in parsed && typeof parsed.error === "string") return parsed.error;
+          if ("message" in parsed && typeof parsed.message === "string") return parsed.message;
+        }
+      } catch {
+        return body;
+      }
+      return body;
+    }
+  }
+  return error.message;
+}
+
 export default function OrganizationUsers() {
   const { user, isAuthenticated } = useAuth();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -88,7 +108,7 @@ export default function OrganizationUsers() {
     });
     if (error) {
       setSaving(false);
-      return toast.error(error.message);
+      return toast.error(await getFunctionErrorMessage(error));
     }
     toast.success("User created and assigned");
     setDialogOpen(false);
