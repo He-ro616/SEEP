@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BookOpen, Mail, Lock, User, Shield, Chrome } from "lucide-react";
+import { BookOpen, Mail, Lock, User, Shield, Building2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function Login() {
@@ -19,8 +19,10 @@ export default function Login() {
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
-  const [loginRole, setLoginRole] = useState<"user" | "admin">("user");
-  const { login, register, loginWithGoogle } = useAuth();
+  const [organizationCode, setOrganizationCode] = useState("");
+  const [regOrganizationCode, setRegOrganizationCode] = useState("");
+  const [loginMode, setLoginMode] = useState<"organization" | "super_admin">("organization");
+  const { login, register } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
@@ -28,7 +30,7 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    const result = await login(loginEmail, loginPassword);
+    const result = await login(loginEmail, loginPassword, organizationCode, loginMode === "super_admin");
     setIsLoading(false);
     
     if (result.success) {
@@ -36,9 +38,7 @@ export default function Login() {
         title: "Login successful",
         description: "Welcome back to SEEP!",
       });
-      // Role is automatically fetched from database via user_metadata in AuthContext
-      // Navigation is handled by AuthContext based on actual user role
-      navigate("/dashboard");
+      navigate(result.role === "student" ? "/dashboard" : "/admin");
     } else {
       toast({
         title: "Login failed",
@@ -51,33 +51,22 @@ export default function Login() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    const result = await register(regName, regEmail, regPassword);
+    const result = await register(regName, regEmail, regPassword, regOrganizationCode);
     setIsLoading(false);
 
     if (result.success) {
       toast({
-        title: "Account created",
-        description: "You've successfully registered!",
+        title: result.requiresConfirmation ? "Confirm your email" : "Account created",
+        description: result.requiresConfirmation
+          ? "Check your email to confirm the account, then sign in using the same organization code."
+          : "Your account is registered with the organization. Welcome to SEEP!",
       });
-      navigate("/dashboard");
+      if (result.requiresConfirmation) navigate("/login");
+      else navigate("/dashboard");
     } else {
       toast({
         title: "Registration failed",
         description: result.error || "An error occurred during registration.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setIsLoading(true);
-    const result = await loginWithGoogle();
-    setIsLoading(false);
-
-    if (!result.success) {
-      toast({
-        title: "Google login failed",
-        description: result.error || "Unable to login with Google.",
         variant: "destructive",
       });
     }
@@ -148,42 +137,41 @@ export default function Login() {
                       <div className="grid grid-cols-2 gap-2">
                         <Button
                           type="button"
-                          variant={loginRole === "user" ? "default" : "outline"}
-                          className={`gap-2 ${loginRole === "user" ? "gradient-accent text-accent-foreground border-0" : ""}`}
-                          onClick={() => setLoginRole("user")}
+                          variant={loginMode === "organization" ? "default" : "outline"}
+                          className={`gap-2 ${loginMode === "organization" ? "gradient-accent text-accent-foreground border-0" : ""}`}
+                          onClick={() => setLoginMode("organization")}
                         >
-                          <User className="h-4 w-4" /> Student
+                          <Building2 className="h-4 w-4" /> Organization
                         </Button>
                         <Button
                           type="button"
-                          variant={loginRole === "admin" ? "default" : "outline"}
-                          className={`gap-2 ${loginRole === "admin" ? "gradient-primary text-primary-foreground border-0" : ""}`}
-                          onClick={() => setLoginRole("admin")}
+                          variant={loginMode === "super_admin" ? "default" : "outline"}
+                          className={`gap-2 ${loginMode === "super_admin" ? "gradient-primary text-primary-foreground border-0" : ""}`}
+                          onClick={() => setLoginMode("super_admin")}
                         >
-                          <Shield className="h-4 w-4" /> Admin
+                          <Shield className="h-4 w-4" /> Super Admin
                         </Button>
                       </div>
                     </div>
+                    {loginMode === "organization" && (
+                      <div className="space-y-2">
+                        <Label htmlFor="organization-code">Organization Code</Label>
+                        <div className="relative">
+                          <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            id="organization-code"
+                            placeholder="Enter your organization code"
+                            className="pl-10 uppercase"
+                            value={organizationCode}
+                            onChange={(e) => setOrganizationCode(e.target.value.toUpperCase())}
+                            required
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground">Required for students, organization admins, and teachers.</p>
+                      </div>
+                    )}
                     <Button type="submit" className="w-full gradient-accent text-accent-foreground border-0" disabled={isLoading}>
                       {isLoading ? "Signing In..." : "Sign In"}
-                    </Button>
-                    <div className="relative">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t border-border" />
-                      </div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-background px-2 text-muted-foreground">Or</span>
-                      </div>
-                    </div>
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      className="w-full gap-2"
-                      onClick={handleGoogleLogin}
-                      disabled={isLoading}
-                    >
-                      <Chrome className="h-4 w-4" />
-                      Sign in with Google
                     </Button>
                   </CardContent>
                 </form>
@@ -236,26 +224,22 @@ export default function Login() {
                         />
                       </div>
                     </div>
-                    <Button type="submit" className="w-full gradient-accent text-accent-foreground border-0" disabled={isLoading}>
-                      {isLoading ? "Creating Account..." : "Create Account"}
-                    </Button>
-                    <div className="relative">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t border-border" />
-                      </div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-background px-2 text-muted-foreground">Or</span>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-organization-code">Organization Code</Label>
+                      <div className="relative">
+                        <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          id="reg-organization-code"
+                          placeholder="Provided by your organization"
+                          className="pl-10 uppercase"
+                          value={regOrganizationCode}
+                          onChange={(e) => setRegOrganizationCode(e.target.value.toUpperCase())}
+                          required
+                        />
                       </div>
                     </div>
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      className="w-full gap-2"
-                      onClick={handleGoogleLogin}
-                      disabled={isLoading}
-                    >
-                      <Chrome className="h-4 w-4" />
-                      Sign up with Google
+                    <Button type="submit" className="w-full gradient-accent text-accent-foreground border-0" disabled={isLoading}>
+                      {isLoading ? "Creating Account..." : "Create Account"}
                     </Button>
                   </CardContent>
                 </form>

@@ -145,7 +145,15 @@ export default function UserDashboard() {
       <Navbar />
       <main className="container py-8">
         <motion.div {...fade(0)} className="mb-8">
-          <h1 className="text-3xl font-bold">Welcome back, {user.name} 👋</h1>
+          <div className="flex items-center gap-3">
+            {user.organizationLogo && (
+              <img src={user.organizationLogo} alt={`${user.organizationName || "Organization"} logo`} className="h-12 w-12 rounded-lg bg-card object-contain p-1" />
+            )}
+            <div>
+              <h1 className="text-3xl font-bold">Welcome back, {user.name} 👋</h1>
+              {user.organizationName && <p className="mt-1 text-sm font-medium text-accent">{user.organizationName}</p>}
+            </div>
+          </div>
           <p className="mt-1 text-muted-foreground">Track your progress and take new exams</p>
         </motion.div>
 

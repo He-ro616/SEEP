@@ -64,7 +64,8 @@ To set up the database, follow these steps in your **Supabase SQL Editor**:
 
 1. Run `supabase_schema.sql` to create the base tables, triggers, and grading function. It may be rerun before multi-tenant setup without replacing existing tables or data.
 2. Run `supabase/migrations/20261217000000_multi_tenant.sql`. Do not rerun the base schema afterward; it intentionally stops once the organization schema exists so tenant RLS cannot be replaced with legacy policies.
-3. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
+3. Run `supabase/migrations/20261221000000_organization_code_auth.sql` to require organization-code validation during organization login and registration.
+4. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
    ```sql
    UPDATE public.profiles
    SET role = 'admin', platform_role = 'super_admin'

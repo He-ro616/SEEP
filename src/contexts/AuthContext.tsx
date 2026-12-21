@@ -9,13 +9,14 @@ interface AuthUser {
   role: "super_admin" | "organization_admin" | "teacher" | "student" | "user" | "admin";
   avatar?: string;
   organizationId?: string;
+  organizationName?: string;
+  organizationLogo?: string;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string, organizationCode: string, platformAdmin?: boolean) => Promise<{ success: boolean; error?: string; role?: AuthUser["role"] }>;
+  register: (name: string, email: string, password: string, organizationCode: string) => Promise<{ success: boolean; error?: string; requiresConfirmation?: boolean }>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -42,6 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .limit(1)
       .maybeSingle();
 
+    const { data: organization } = membership?.organization_id
+      ? await supabase
+        .from("organizations")
+        .select("name,logo_url")
+        .eq("id", membership.organization_id)
+        .maybeSingle()
+      : { data: null };
+
     const legacyRole = profile?.role === "admin" ? "super_admin" : "student";
     const role = profile?.platform_role || legacyRole;
     setUser({
@@ -51,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: role as AuthUser["role"],
       avatar: profile?.avatar_url || authUser.user_metadata?.avatar_url,
       organizationId: membership?.organization_id,
+      organizationName: organization?.name,
+      organizationLogo: organization?.logo_url,
     });
   };
 
@@ -90,41 +101,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, organizationCode: string, platformAdmin = false) => {
+    let credentialsAccepted = false;
     try {
-      // Use rate limiter to prevent exceeding Supabase limits
-      // Login has higher priority (1) than other requests
-      const { error } = await rateLimiter.execute(
+      const { data, error } = await rateLimiter.execute(
         () => supabase.auth.signInWithPassword({ email, password }),
-        1 // High priority for auth
+        1
       );
 
       if (error) {
-        // Check if it's a rate limiting error
         if (error.message?.includes('too many') || error.message?.includes('rate')) {
-          return { 
-            success: false, 
-            error: 'Too many login attempts. Please wait a moment and try again.' 
-          };
+          return { success: false, error: 'Too many login attempts. Please wait a moment and try again.' };
         }
         return { success: false, error: error.message };
       }
-      return { success: true };
+      credentialsAccepted = true;
+
+      const verification = platformAdmin
+        ? await supabase.rpc("verify_super_admin_login")
+        : await supabase.rpc("verify_organization_login", { p_code: organizationCode.trim() });
+
+      const authorized = platformAdmin
+        ? verification.data === true
+        : Array.isArray(verification.data) && verification.data.length === 1;
+
+      if (verification.error || !authorized) {
+        await supabase.auth.signOut();
+        return {
+          success: false,
+          error: platformAdmin
+            ? "This account is not authorized for Super Admin access."
+            : "The organization code is invalid, inactive, or this account is not a member.",
+        };
+      }
+
+      const role = platformAdmin
+        ? "super_admin"
+        : verification.data[0].member_role as AuthUser["role"];
+      if (data.user) await hydrateUser(data.user);
+      return { success: true, role };
     } catch (err: any) {
+      if (credentialsAccepted) await supabase.auth.signOut();
       console.error('Login error:', err);
       return { success: false, error: err.message || 'Login failed. Please try again.' };
     }
   };
 
-  const register = async (name: string, email: string, password: string) => {
+  const register = async (name: string, email: string, password: string, organizationCode: string) => {
     try {
-      // Use rate limiter for registration
+      const { data: organization, error: codeError } = await supabase
+        .rpc("validate_organization_code", { p_code: organizationCode.trim() });
+      if (codeError) return { success: false, error: codeError.message };
+      if (!Array.isArray(organization) || organization.length !== 1) {
+        return { success: false, error: "Enter a valid active organization code." };
+      }
+
       const { error } = await rateLimiter.execute(
         () => supabase.auth.signUp({
           email, password,
-          options: { data: { name, role: 'user' } }
+          options: { data: { name, role: 'user', organization_code: organizationCode.trim() } }
         }),
-        1 // High priority for auth
+        1
       );
 
       if (error) {
@@ -136,7 +173,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return { success: false, error: error.message };
       }
-      return { success: true };
+      const { data: sessionData } = await supabase.auth.getSession();
+      return { success: true, requiresConfirmation: !sessionData.session };
     } catch (err: any) {
       console.error('Registration error:', err);
       return { success: false, error: err.message || 'Registration failed. Please try again.' };
@@ -153,33 +191,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithGoogle = async () => {
-    try {
-      const { error } = await rateLimiter.execute(
-        () => supabase.auth.signInWithOAuth({
-          provider: 'google',
-          options: {
-            redirectTo: `${window.location.origin}/dashboard`,
-            queryParams: { access_type: 'offline', prompt: 'consent' }
-          }
-        }),
-        1 // High priority for auth
-      );
-
-      if (error) {
-        console.error('Google login error:', error);
-        return { success: false, error: error.message || 'Google login failed' };
-      }
-      return { success: true };
-    } catch (err: any) {
-      console.error('Google login error:', err);
-      return { success: false, error: err.message || 'Google login failed' };
-    }
-  };
-
   return (
     <AuthContext.Provider value={{ 
-      user, login, register, loginWithGoogle, logout, 
+      user, login, register, logout,
       isAuthenticated: !!user, isLoading 
     }}>
       {children}
