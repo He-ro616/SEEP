@@ -92,11 +92,14 @@ export default function AdminDashboard() {
     document.body.removeChild(link);
   };
 
-  const toggleExamStatus = async (examId: string, currentStatus: string) => {
+  const setExamStatus = async (examId: string, newStatus: "active" | "draft" | "archived") => {
     setIsActionLoading(examId);
-    const newStatus = currentStatus === 'active' ? 'draft' : 'active';
     try {
-      await supabase.from('exams').update({ status: newStatus }).eq('id', examId);
+      const { error } = await supabase.from('exams').update({
+        status: newStatus,
+        exam_status: newStatus === "active" ? "live" : newStatus,
+      }).eq('id', examId);
+      if (error) throw error;
       setExams(exams.map(e => e.id === examId ? { ...e, status: newStatus as any } : e));
       toast.success(`Exam set to ${newStatus}`);
     } catch (error: any) {
@@ -253,13 +256,13 @@ export default function AdminDashboard() {
                     <td className="p-4 font-medium">{exam.title}</td>
                     <td className="p-4"><Badge variant={exam.category === "DSA" ? "default" : "secondary"}>{exam.category}</Badge></td>
                     <td className="p-4"><Badge variant="outline">{exam.difficulty}</Badge></td>
-                    <td className="p-4"><Badge className={exam.status === "active" ? "bg-success text-success-foreground cursor-pointer" : "bg-warning text-warning-foreground cursor-pointer"} onClick={() => toggleExamStatus(exam.id, exam.status)}>{exam.status}</Badge></td>
+                    <td className="p-4"><Badge className={exam.status === "active" ? "bg-success text-success-foreground cursor-pointer" : "bg-warning text-warning-foreground cursor-pointer"} onClick={() => setExamStatus(exam.id, exam.status === "active" ? "draft" : "active")}>{exam.status}</Badge></td>
                     <td className="p-4 text-right flex justify-end gap-2">
                       {exam.status === "active" ? (
                         <Button 
                           variant="destructive" 
                           size="sm"
-                          onClick={() => toggleExamStatus(exam.id, "archived")}
+                          onClick={() => setExamStatus(exam.id, "archived")}
                           disabled={isActionLoading === exam.id}
                           className="gap-2"
                         >
@@ -270,7 +273,7 @@ export default function AdminDashboard() {
                         <Button 
                           variant="default"
                           size="sm"
-                          onClick={() => toggleExamStatus(exam.id, "active")}
+                          onClick={() => setExamStatus(exam.id, "active")}
                           disabled={isActionLoading === exam.id}
                           className="gap-2 gradient-accent text-accent-foreground border-0"
                         >

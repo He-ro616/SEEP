@@ -67,15 +67,22 @@ export default function UserDashboard() {
 
       setUserResults(results);
 
-      setExams((examsData || []).filter((e: any) =>
-        !e.publish_at || new Date(e.publish_at).getTime() <= Date.now()
-      ).map((e: any) => {
+      setExams((examsData || []).filter((e: any) => {
+        const now = Date.now();
+        const isPublished = !e.publish_at || new Date(e.publish_at).getTime() <= now;
+        const isVisibleState =
+          (e.exam_status === "scheduled" && e.status === "draft") ||
+          (e.exam_status === "live" && e.status === "active") ||
+          e.exam_status === "closed";
+        return isPublished && isVisibleState;
+      }).map((e: any) => {
         const attemptsUsed = results.filter(r => r.examId === e.id).length;
         const attemptsLeft = Math.max(0, (e.max_attempts || 1) - attemptsUsed);
         const now = Date.now();
-        const live = (!e.start_at || new Date(e.start_at).getTime() <= now)
+        const live = e.exam_status === "live" && e.status === "active"
+          && (!e.start_at || new Date(e.start_at).getTime() <= now)
           && (!e.close_at || new Date(e.close_at).getTime() > now);
-        const displayStatus = e.close_at && new Date(e.close_at).getTime() <= now
+        const displayStatus = e.exam_status === "closed" || (e.close_at && new Date(e.close_at).getTime() <= now)
           ? "Closed"
           : live ? "Live" : "Upcoming";
         return {
