@@ -196,7 +196,7 @@ export default function ExamInterface() {
 
       if (error) throw error;
 
-      navigate("/results", {
+      navigate(`/results/${data.result_id}`, {
         state: {
           score: data.score,
           total: data.total_points,

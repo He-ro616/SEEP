@@ -66,7 +66,8 @@ To set up the database, follow these steps in your **Supabase SQL Editor**:
 2. Run `supabase/migrations/20261217000000_multi_tenant.sql`. Do not rerun the base schema afterward; it intentionally stops once the organization schema exists so tenant RLS cannot be replaced with legacy policies.
 3. Run `supabase/migrations/20261221000000_organization_code_auth.sql` to require organization-code validation during organization login and registration.
 4. Run `supabase/migrations/20261222000000_exam_visibility_hardening.sql` so draft/stopped exams and their questions are hidden from student API requests.
-5. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
+5. Run `supabase/migrations/20261223000000_student_exam_review.sql` to let a student review saved answers for their own completed attempts.
+6. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
    ```sql
    UPDATE public.profiles
    SET role = 'admin', platform_role = 'super_admin'

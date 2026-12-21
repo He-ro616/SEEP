@@ -51,6 +51,7 @@ const App = () => {
               <Route path="/admin/organization-users" element={<OrganizationUsers />} />
               <Route path="/exam/:examId" element={<ExamInterface />} />
               <Route path="/results" element={<Results />} />
+              <Route path="/results/:resultId" element={<Results />} />
               <Route path="/admin/create-exam" element={<CreateExam />} />
               <Route path="/admin/edit-exam/:examId" element={<EditExam />} />
               <Route path="/admin/exam-analytics/:examId" element={<ExamAnalytics />} />

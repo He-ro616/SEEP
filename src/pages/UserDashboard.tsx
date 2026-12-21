@@ -280,7 +280,7 @@ export default function UserDashboard() {
               <motion.div {...fade(7)}>
                 <Card className="shadow-soft border-border/50 h-full">
                   <CardHeader>
-                    <CardTitle className="text-lg">Recent Performance</CardTitle>
+                    <CardTitle className="text-lg">Completed Exams &amp; Answer Review</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {userResults.length === 0 ? (
@@ -288,7 +288,7 @@ export default function UserDashboard() {
                         You haven't taken any exams yet.
                       </div>
                     ) : (
-                      userResults.slice(0, 5).map((res) => (
+                      userResults.map((res) => (
                         <div key={res.id} className="flex items-center justify-between rounded-lg border border-border/50 p-4">
                           <div className="flex gap-4">
                             <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${res.status === 'passed' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}>
@@ -304,6 +304,9 @@ export default function UserDashboard() {
                             <Badge variant="outline" className={`text-[10px] h-4 uppercase ${res.status === 'passed' ? 'text-success border-success/30' : 'text-destructive border-destructive/30'}`}>
                               {res.status}
                             </Badge>
+                            <Link to={`/results/${res.id}`} className="mt-2 block">
+                              <Button size="sm" variant="outline">Review answers</Button>
+                            </Link>
                           </div>
                         </div>
                       ))
