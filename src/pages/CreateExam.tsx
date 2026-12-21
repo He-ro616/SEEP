@@ -324,7 +324,10 @@ export default function CreateExam() {
       toast.success(status === 'active' ? "Exam published successfully!" : "Draft saved!");
     } catch (error: any) {
       console.error("Error saving exam:", error);
-      toast.error(`Failed to save: ${error.message || "Unknown error"}`);
+      const message = error.message || "Unknown error";
+      toast.error(message.includes("row-level security")
+        ? "Exam creation was blocked by database permissions. Apply supabase/migrations/20261226000000_harden_exam_insert_policy.sql in the Supabase SQL Editor, then try again."
+        : `Failed to save: ${message}`);
     } finally {
       setIsSaving(false);
     }
