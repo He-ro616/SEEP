@@ -179,7 +179,7 @@ export default function ExamInterface() {
         await document.exitFullscreen().catch(() => undefined);
       }
       setIsFullscreen(false);
-      const message = err instanceof Error ? err.message : "Could not start the exam.";
+      const message = getErrorMessage(err);
       toast.error(fullscreenEntered
         ? `Fullscreen is active, but the exam could not start: ${message}`
         : message);
@@ -196,9 +196,19 @@ export default function ExamInterface() {
       }
       setIsFullscreen(Boolean(document.fullscreenElement));
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Allow fullscreen to resume the exam.";
+      const message = getErrorMessage(error);
       toast.error(message);
     }
+  };
+
+  const getErrorMessage = (error: unknown) => {
+    if (error instanceof Error) return error.message;
+    if (typeof error === "object" && error !== null && "message" in error) {
+      const details = "details" in error && error.details ? ` ${String(error.details)}` : "";
+      const hint = "hint" in error && error.hint ? ` ${String(error.hint)}` : "";
+      return `${String(error.message)}${details}${hint}`;
+    }
+    return "Could not start the exam. Please try again.";
   };
 
   const handleSecurityAutoSubmit = () => {
