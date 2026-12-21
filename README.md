@@ -68,7 +68,8 @@ To set up the database, follow these steps in your **Supabase SQL Editor**:
 4. Run `supabase/migrations/20261222000000_exam_visibility_hardening.sql` so draft/stopped exams and their questions are hidden from student API requests.
 5. Run `supabase/migrations/20261223000000_student_exam_review.sql` to let a student review saved answers for their own completed attempts.
 6. Run `supabase/migrations/20261224000000_fix_expired_attempt_finalization.sql` to fix automatic timed-out attempt finalization.
-7. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
+7. Run `supabase/migrations/20261225000000_fix_teacher_exam_creation_rls.sql` so teachers can create and read back exams in their assigned organization.
+8. On an existing installation, legacy profiles with `role = 'admin'` are promoted to Super Admin during migration. For a fresh installation, bootstrap the first Super Admin from the Supabase SQL Editor after the migration:
    ```sql
    UPDATE public.profiles
    SET role = 'admin', platform_role = 'super_admin'
