@@ -52,6 +52,7 @@ export default function ExamInterface() {
       setIsFullscreen(!!document.fullscreenElement);
     };
 
+    handleFsChange();
     document.addEventListener("fullscreenchange", handleFsChange);
     return () => {
       document.removeEventListener("fullscreenchange", handleFsChange);
@@ -146,8 +147,20 @@ export default function ExamInterface() {
   };
 
   const startExam = async () => {
+    let fullscreenEntered = false;
     try {
-      await document.documentElement.requestFullscreen();
+      if (!document.fullscreenElement) {
+        if (!document.documentElement.requestFullscreen) {
+          throw new Error("Fullscreen is not supported by this browser. Try a current desktop browser.");
+        }
+        await document.documentElement.requestFullscreen();
+      }
+      fullscreenEntered = Boolean(document.fullscreenElement);
+      setIsFullscreen(fullscreenEntered);
+      if (!fullscreenEntered) {
+        throw new Error("The browser did not enter fullscreen. Allow fullscreen and try again.");
+      }
+
       const { data, error } = await supabase.rpc("start_exam", { p_exam_id: examId });
       if (error) throw error;
       const remaining = Math.max(0, Math.floor((new Date(data.deadline_at).getTime() - Date.now()) / 1000));
@@ -161,8 +174,30 @@ export default function ExamInterface() {
       setTimeLeft(remaining);
       setHasStarted(true);
       setIsFullscreen(true);
-    } catch (err: any) {
-      toast.error("Please enable fullscreen to start the exam.");
+    } catch (err: unknown) {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => undefined);
+      }
+      setIsFullscreen(false);
+      const message = err instanceof Error ? err.message : "Could not start the exam.";
+      toast.error(fullscreenEntered
+        ? `Fullscreen is active, but the exam could not start: ${message}`
+        : message);
+    }
+  };
+
+  const resumeFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        if (!document.documentElement.requestFullscreen) {
+          throw new Error("Fullscreen is not supported by this browser.");
+        }
+        await document.documentElement.requestFullscreen();
+      }
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Allow fullscreen to resume the exam.";
+      toast.error(message);
     }
   };
 
@@ -304,7 +339,7 @@ export default function ExamInterface() {
               <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                 <motion.div initial={{ width: "100%" }} animate={{ width: `${(fsViolationTime / 10) * 100}%` }} transition={{ duration: 1, ease: "linear" }} className="bg-destructive h-full" />
               </div>
-              <Button size="lg" className="w-full gradient-accent h-14 text-xl shadow-xl" onClick={() => document.documentElement.requestFullscreen()}>
+              <Button size="lg" className="w-full gradient-accent h-14 text-xl shadow-xl" onClick={resumeFullscreen}>
                 <Maximize className="mr-2 h-6 w-6" /> Resume Exam Now
               </Button>
               <p className="text-xs text-muted-foreground italic flex items-center justify-center gap-1">
