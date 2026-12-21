@@ -9,8 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, Plus, Trash2, GripVertical,
-  CheckCircle2, BookOpen, Code2, Save, Eye, Loader2, Repeat, Clock
+  CheckCircle2, BookOpen, Code2, Save, Eye, Loader2, Repeat, Clock, Copy, ExternalLink
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -55,6 +56,7 @@ export default function CreateExam() {
   const [closeAt, setCloseAt] = useState("");
   const [negativeMarking, setNegativeMarking] = useState("0");
   const [isSaving, setIsSaving] = useState(false);
+  const [savedExamLink, setSavedExamLink] = useState("");
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -262,8 +264,8 @@ export default function CreateExam() {
         }
       }
 
+      setSavedExamLink(`${window.location.origin}/exam/${examData.id}`);
       toast.success(status === 'active' ? "Exam published successfully!" : "Draft saved!");
-      navigate("/admin");
     } catch (error: any) {
       console.error("Error saving exam:", error);
       toast.error(`Failed to save: ${error.message || "Unknown error"}`);
@@ -275,9 +277,41 @@ export default function CreateExam() {
   const handlePublish = () => saveExamData('active');
   const handleSaveDraft = () => saveExamData('draft');
 
+  const copyExamLink = async () => {
+    try {
+      await navigator.clipboard.writeText(savedExamLink);
+      toast.success("Exam link copied");
+    } catch (error) {
+      console.error("Could not copy exam link:", error);
+      toast.error("Could not copy the exam link. Select and copy it manually.");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
+      <Dialog open={Boolean(savedExamLink)} onOpenChange={(open) => {
+        if (!open) setSavedExamLink("");
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Exam link ready</DialogTitle>
+            <DialogDescription>
+              Share this direct link with students in the selected organization. Students must sign in with that organization’s code, and the exam is only available during its scheduled window.
+            </DialogDescription>
+          </DialogHeader>
+          <Input value={savedExamLink} readOnly aria-label="Direct exam link" onFocus={(event) => event.currentTarget.select()} />
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="outline" onClick={() => navigate("/admin")}>Back to Admin</Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={copyExamLink} className="gap-2"><Copy className="h-4 w-4" /> Copy link</Button>
+              <Button asChild className="gap-2">
+                <a href={savedExamLink} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /> Open link</a>
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <main className="container max-w-4xl py-8">
         {/* Header */}
         <motion.div

@@ -15,7 +15,7 @@ import { Exam } from "@/types/exam";
 import {
   Users, FileText, BarChart3, Plus, Search,
   Edit, Trash2, Eye, Download, TrendingUp, Loader2,
-  RefreshCw, UserCheck, UserPlus, Shield, User as UserIcon, Play, StopCircle
+  RefreshCw, UserCheck, UserPlus, Shield, User as UserIcon, Play, StopCircle, Link2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
@@ -117,6 +117,16 @@ export default function AdminDashboard() {
       toast.error("Delete failed: " + error.message);
     } finally {
       setIsActionLoading(null);
+    }
+  };
+
+  const copyExamLink = async (examId: string) => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/exam/${examId}`);
+      toast.success("Direct exam link copied");
+    } catch (error) {
+      console.error("Could not copy exam link:", error);
+      toast.error("Could not copy the exam link");
     }
   };
 
@@ -278,6 +288,15 @@ export default function AdminDashboard() {
                         title="Download Exam Results"
                       >
                         <Download className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => copyExamLink(exam.id)}
+                        title="Copy direct exam link"
+                        aria-label={`Copy direct link for ${exam.title}`}
+                      >
+                        <Link2 className="h-4 w-4" />
                       </Button>
                       <Link to={`/admin/edit-exam/${exam.id}`}><Button variant="ghost" size="icon"><Edit className="h-4 w-4" /></Button></Link>
                       <Button variant="ghost" size="icon" className="text-destructive" onClick={() => deleteExam(exam.id)}><Trash2 className="h-4 w-4" /></Button>
