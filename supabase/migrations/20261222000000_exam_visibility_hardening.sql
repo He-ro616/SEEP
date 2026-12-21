@@ -1,6 +1,8 @@
 -- Hide drafted/stopped exams from student exam and question queries, including
 -- direct PostgREST requests. Exam metadata for published, scheduled exams stays
 -- visible, but questions require a currently active live exam.
+ALTER TABLE public.exams
+ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 DROP POLICY IF EXISTS exams_select ON public.exams;
 CREATE POLICY exams_select ON public.exams
