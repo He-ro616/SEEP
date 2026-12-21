@@ -51,6 +51,8 @@ export default function CreateExam() {
   const [maxAttempts, setMaxAttempts] = useState("1");
   const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
   const [organizationId, setOrganizationId] = useState("");
+  const [isLoadingOrganizations, setIsLoadingOrganizations] = useState(true);
+  const [organizationLoadError, setOrganizationLoadError] = useState("");
   const [publishAt, setPublishAt] = useState("");
   const [startAt, setStartAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
@@ -59,20 +61,74 @@ export default function CreateExam() {
   const [savedExamLink, setSavedExamLink] = useState("");
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    supabase
-      .from("organizations")
-      .select("id,name")
-      .eq("status", "active")
-      .order("name")
-      .then(({ data }) => {
-        const choices = data || [];
-        setOrganizations(choices);
-        if (choices.length && !organizationId) {
-          setOrganizationId(user?.role === "super_admin" || user?.role === "admin" ? choices[0].id : (user?.organizationId || choices[0].id));
+    if (!isAuthenticated || !user) return;
+    let active = true;
+
+    const loadOrganizations = async () => {
+      setIsLoadingOrganizations(true);
+      setOrganizationLoadError("");
+
+      try {
+        const isSuperAdmin = user.role === "super_admin" || user.role === "admin";
+        let choices: { id: string; name: string }[] = [];
+
+        if (isSuperAdmin) {
+          const { data, error } = await supabase
+            .from("organizations")
+            .select("id,name")
+            .eq("status", "active")
+            .order("name");
+          if (error) throw error;
+          choices = data || [];
+        } else {
+          const { data: memberships, error: membershipError } = await supabase
+            .from("organization_members")
+            .select("organization_id")
+            .eq("user_id", user.id)
+            .eq("active", true)
+            .in("role", ["organization_admin", "teacher"]);
+          if (membershipError) throw membershipError;
+
+          const organizationIds = [...new Set((memberships || []).map((membership) => membership.organization_id))];
+          if (organizationIds.length) {
+            const { data, error } = await supabase
+              .from("organizations")
+              .select("id,name")
+              .in("id", organizationIds)
+              .eq("status", "active")
+              .order("name");
+            if (error) throw error;
+            choices = data || [];
+          }
         }
-      });
-  }, [isAuthenticated, user]);
+
+        if (!active) return;
+        setOrganizations(choices);
+        if (choices.length === 1) {
+          setOrganizationId(choices[0].id);
+        } else if (choices.length && !choices.some((organization) => organization.id === organizationId)) {
+          const membershipOrganization = choices.find((organization) => organization.id === user.organizationId);
+          setOrganizationId(membershipOrganization?.id || choices[0].id);
+        } else if (!choices.length) {
+          setOrganizationId("");
+          setOrganizationLoadError(
+            isSuperAdmin
+              ? "No active organizations are available. Create or activate an organization first."
+              : "Your account has no active organization assignment. Ask your organization admin to assign you."
+          );
+        }
+      } catch (error) {
+        if (!active) return;
+        console.error("Failed to load organizations for exam creation:", error);
+        setOrganizationLoadError(error instanceof Error ? error.message : "Could not load organizations.");
+      } finally {
+        if (active) setIsLoadingOrganizations(false);
+      }
+    };
+
+    void loadOrganizations();
+    return () => { active = false; };
+  }, [isAuthenticated, user?.id, user?.role, user?.organizationId]);
 
   // Questions
   const [mcqQuestions, setMcqQuestions] = useState<MCQQuestion[]>([
@@ -92,7 +148,7 @@ export default function CreateExam() {
 
   const currentStepIndex = steps.findIndex((s) => s.key === step);
 
-  const canProceedDetails = title.trim() && description.trim() && duration && maxAttempts && organizationId;
+  const canProceedDetails = title.trim() && description.trim() && duration && maxAttempts && organizationId && !isLoadingOrganizations;
 
   // MCQ helpers
   const addMCQ = () => {
@@ -395,12 +451,22 @@ export default function CreateExam() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label>Organization</Label>
-                      <Select value={organizationId} onValueChange={setOrganizationId}>
+                      <Select
+                        value={organizationId}
+                        onValueChange={setOrganizationId}
+                        disabled={isLoadingOrganizations || organizations.length === 0}
+                      >
                         <SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger>
                         <SelectContent>{organizations.map((organization) => (
                           <SelectItem key={organization.id} value={organization.id}>{organization.name}</SelectItem>
                         ))}</SelectContent>
                       </Select>
+                      {isLoadingOrganizations && (
+                        <p className="text-xs text-muted-foreground">Loading your organizations…</p>
+                      )}
+                      {organizationLoadError && (
+                        <p role="alert" className="text-xs text-destructive">{organizationLoadError}</p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="negative-marking">Negative Marking</Label>
