@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { isAdminRole, useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { LogOut, User, Shield, BookOpen } from "lucide-react";
+import { LogOut, User, Shield, BookOpen, Code2, Terminal } from "lucide-react";
 
 export function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
@@ -25,6 +25,12 @@ export function Navbar() {
         <nav className="flex items-center gap-2">
           {isAuthenticated ? (
             <>
+              <Link to="/practice" className="hidden md:block">
+                <Button variant="ghost" size="sm" className="gap-2"><Code2 className="h-4 w-4" />Practice</Button>
+              </Link>
+              <Link to="/compiler" className="hidden md:block">
+                <Button variant="ghost" size="sm" className="gap-2"><Terminal className="h-4 w-4" />Compiler</Button>
+              </Link>
               <Link to={isAdminRole(user?.role) ? "/admin" : "/dashboard"}>
                 <Button variant="ghost" size="sm" className="gap-2">
                   {isAdminRole(user?.role) ? <Shield className="h-4 w-4" /> : <User className="h-4 w-4" />}

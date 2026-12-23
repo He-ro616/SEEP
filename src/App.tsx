@@ -16,6 +16,9 @@ import NotFound from "./pages/NotFound";
 import ExamAnalytics from "./pages/ExamAnalytics";
 import Organizations from "./pages/Organizations";
 import OrganizationUsers from "./pages/OrganizationUsers";
+import Compiler from "./pages/Compiler";
+import Practice from "./pages/Practice";
+import AdminCoding from "./pages/AdminCoding";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,6 +52,10 @@ const App = () => {
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/organizations" element={<Organizations />} />
               <Route path="/admin/organization-users" element={<OrganizationUsers />} />
+              <Route path="/admin/coding" element={<AdminCoding />} />
+              <Route path="/compiler" element={<Compiler />} />
+              <Route path="/practice" element={<Practice />} />
+              <Route path="/practice/:questionId" element={<Practice />} />
               <Route path="/exam/:examId" element={<ExamInterface />} />
               <Route path="/results" element={<Results />} />
               <Route path="/results/:resultId" element={<Results />} />

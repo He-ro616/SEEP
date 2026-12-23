@@ -15,7 +15,7 @@ import { Exam } from "@/types/exam";
 import {
   Users, FileText, BarChart3, Plus, Search,
   Edit, Trash2, Eye, Download, TrendingUp, Loader2,
-  RefreshCw, UserCheck, UserPlus, Shield, User as UserIcon, Play, StopCircle, Link2
+  RefreshCw, UserCheck, UserPlus, Shield, User as UserIcon, Play, StopCircle, Link2, Code2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
@@ -194,6 +194,7 @@ export default function AdminDashboard() {
             <Button variant="outline" onClick={fetchData} className="gap-2"><RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Refresh</Button>
             <Link to="/admin/organizations"><Button variant="outline" className="gap-2"><Shield className="h-4 w-4" /> Organizations</Button></Link>
             <Link to="/admin/organization-users"><Button variant="outline" className="gap-2"><Users className="h-4 w-4" /> Organization Users</Button></Link>
+            <Link to="/admin/coding"><Button variant="outline" className="gap-2"><Code2 className="h-4 w-4" /> Coding</Button></Link>
             <Link to="/admin/create-exam"><Button className="gap-2 gradient-accent text-accent-foreground border-0"><Plus className="h-4 w-4" /> Create Exam</Button></Link>
           </div>
         </motion.div>

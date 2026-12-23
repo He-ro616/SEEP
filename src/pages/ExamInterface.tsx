@@ -20,6 +20,8 @@ import { Exam, ExamQuestion } from "@/types/exam";
 import { Clock, ChevronLeft, ChevronRight, Flag, Loader2, AlertTriangle, Maximize, ShieldAlert, CheckCircle2, Timer } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
+import Editor from "@monaco-editor/react";
+import { getLanguages, submitCode, JudgeLanguage } from "@/lib/judge0";
 
 export default function ExamInterface() {
   const { examId } = useParams();
@@ -38,6 +40,13 @@ export default function ExamInterface() {
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [codingQuestions, setCodingQuestions] = useState<any[]>([]);
+  const [codingCurrent, setCodingCurrent] = useState(0);
+  const [codingAnswers, setCodingAnswers] = useState<Record<string, string>>({});
+  const [codingStatuses, setCodingStatuses] = useState<Record<string, any>>({});
+  const [codingSubmitting, setCodingSubmitting] = useState(false);
+  const [codingLanguages, setCodingLanguages] = useState<JudgeLanguage[]>([]);
+  const [codingLanguageId, setCodingLanguageId] = useState("");
 
   // Security: Out of fullscreen timer
   const [fsViolationTime, setFsViolationTime] = useState<number>(10);
@@ -138,6 +147,18 @@ export default function ExamInterface() {
         codeTemplate: q.code_template
       })));
 
+      const [codingResult, languageResult] = await Promise.all([
+        supabase
+          .from("coding_exam_questions")
+          .select("question_id,marks,time_limit_ms,memory_limit_mb,coding_questions(*)")
+          .eq("exam_id", examId)
+          .order("order_index"),
+        getLanguages(),
+      ]);
+      if (!codingResult.error) setCodingQuestions(codingResult.data || []);
+      setCodingLanguages(languageResult);
+      if (languageResult[0]) setCodingLanguageId((current) => current || String(languageResult[0].id));
+
     } catch (error: any) {
       toast.error("Failed to load exam: " + error.message);
       navigate("/dashboard");
@@ -209,6 +230,29 @@ export default function ExamInterface() {
       return `${String(error.message)}${details}${hint}`;
     }
     return "Could not start the exam. Please try again.";
+  };
+
+  const submitCodingSolution = async () => {
+    const current = codingQuestions[codingCurrent];
+    if (!current || !codingLanguageId || codingSubmitting) return;
+    setCodingSubmitting(true);
+    try {
+      const result = await submitCode(
+        current.question_id,
+        Number(codingLanguageId),
+        codingAnswers[current.question_id] || current.coding_questions?.starter_code?.[codingLanguages.find((item) => item.id === Number(codingLanguageId))?.monacoId || ""] || "",
+        examId,
+      );
+      setCodingStatuses((currentStatuses) => ({
+        ...currentStatuses,
+        [current.question_id]: result,
+      }));
+      toast.success(result.status);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Submission failed");
+    } finally {
+      setCodingSubmitting(false);
+    }
   };
 
   const handleSecurityAutoSubmit = () => {
@@ -412,7 +456,85 @@ export default function ExamInterface() {
         </div>
       </header>
 
-      <main className="container max-w-3xl py-8">
+      <main className={codingQuestions.length ? "container py-8" : "container max-w-3xl py-8"}>
+        {codingQuestions.length ? (
+          <div className="grid gap-4 lg:grid-cols-[minmax(320px,.75fr)_minmax(500px,1.25fr)]">
+            <Card className="h-fit">
+              <CardHeader>
+                <CardTitle className="text-lg">Coding questions</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {codingQuestions.map((item, index) => (
+                  <button
+                    key={item.question_id}
+                    onClick={() => setCodingCurrent(index)}
+                    className={`w-full rounded-md border p-3 text-left ${codingCurrent === index ? "border-accent bg-accent/5" : ""}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{item.coding_questions?.title || `Problem ${index + 1}`}</span>
+                      <Badge variant="outline">{item.coding_questions?.difficulty}</Badge>
+                    </div>
+                    {codingStatuses[item.question_id] && (
+                      <p className="mt-1 text-xs text-muted-foreground">{codingStatuses[item.question_id].status}</p>
+                    )}
+                  </button>
+                ))}
+              </CardContent>
+            </Card>
+            {codingQuestions[codingCurrent] && (
+              <Card className="overflow-hidden">
+                <CardHeader className="border-b">
+                  <CardTitle>{codingQuestions[codingCurrent].coding_questions?.title}</CardTitle>
+                  <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                    {codingQuestions[codingCurrent].coding_questions?.description}
+                  </p>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="flex items-center justify-between border-b px-3 py-2">
+                    <select
+                      className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                      value={codingLanguageId}
+                      onChange={(event) => setCodingLanguageId(event.target.value)}
+                    >
+                      {codingLanguages.map((language) => (
+                        <option key={language.id} value={language.id}>{language.name}</option>
+                      ))}
+                    </select>
+                    <Button size="sm" onClick={submitCodingSolution} disabled={codingSubmitting}>
+                      {codingSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Submit solution
+                    </Button>
+                  </div>
+                  <div className="h-[480px]">
+                    <Editor
+                      height="100%"
+                      language={codingLanguages.find((language) => String(language.id) === codingLanguageId)?.monacoId || "plaintext"}
+                      value={codingAnswers[codingQuestions[codingCurrent].question_id] || ""}
+                      onChange={(value) => setCodingAnswers((answers) => ({
+                        ...answers,
+                        [codingQuestions[codingCurrent].question_id]: value || "",
+                      }))}
+                      theme="vs-dark"
+                      options={{ fontSize: 14, minimap: { enabled: false }, automaticLayout: true, wordWrap: "on" }}
+                    />
+                  </div>
+                  {codingStatuses[codingQuestions[codingCurrent].question_id] && (
+                    <div className="border-t p-4">
+                      <div className="flex justify-between text-sm">
+                        <Badge>{codingStatuses[codingQuestions[codingCurrent].question_id].status}</Badge>
+                        <span>
+                          {codingStatuses[codingQuestions[codingCurrent].question_id].test_cases_passed}/
+                          {codingStatuses[codingQuestions[codingCurrent].question_id].test_cases_total} passed
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        ) : (
+        <>
         <div className="mb-6">
           <div className="mb-2 flex justify-between text-sm text-muted-foreground">
             <span>Question {currentQ + 1} of {questions.length}</span>
@@ -455,6 +577,8 @@ export default function ExamInterface() {
             {currentQ === questions.length - 1 ? "Finish" : "Next"} <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
+        </>
+        )}
       </main>
     </div>
   );

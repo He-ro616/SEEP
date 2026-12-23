@@ -8,6 +8,11 @@ on:
     paths:
       - ".github/workflows/deploy-supabase-function.yml"
       - "supabase/functions/create-organization-user/**"
+      - "supabase/functions/_shared/**"
+      - "supabase/functions/compiler-languages/**"
+      - "supabase/functions/compiler-run/**"
+      - "supabase/functions/compiler-poll/**"
+      - "supabase/functions/compiler-submit/**"
 
 permissions:
   contents: read
@@ -27,10 +32,12 @@ jobs:
           version: 2.72.7
 
       - name: Deploy function
-        run: >
-          supabase functions deploy create-organization-user
-          --project-ref "$SUPABASE_PROJECT_REF"
-          --no-verify-jwt
+        run: |
+          supabase functions deploy create-organization-user --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+          supabase functions deploy compiler-languages --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+          supabase functions deploy compiler-run --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+          supabase functions deploy compiler-poll --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+          supabase functions deploy compiler-submit --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
